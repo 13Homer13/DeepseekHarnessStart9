@@ -76,7 +76,7 @@ One model, `store.json`, holding only what StartOS itself needs to know.
 | ------------ | ------------------ | ------------------------ |
 | `store.json` | `/data/store.json` | `uiPassword`, `backends` |
 
-`uiPassword` is written only by **Set Web Interface Password**. It is read reactively by `setupInterfaces` and handed to the OS reverse proxy, never to the container. `backends` is written only by **Connect Model Servers**: one entry per connected server (keyed by package id) with the models it served when the action ran (`id`, `contextWindow` when the server reported one, `image`). `setupMain` reads it reactively, so a change restarts the daemon. Providers the user adds in Settings → Models, and their keys, belong to `dsh` alone; the package touches only routes named `startos-*`. Releases before `0.2.0-rc.2:0` also kept a DeepSeek key in `store.json` (`apiKey`, from the removed **Set DeepSeek API Key** action) and injected it as `DEEPSEEK_API_KEY`. Nothing reads it now, and the `0.2.0-rc.2:0` migration deletes it from `store.json`, so a user who relied on it re-enters the key in Settings → Models after updating.
+`uiPassword` is written only by **Set Web Interface Password**. It is read reactively by `setupInterfaces` and handed to the OS reverse proxy as the Basic-auth credential, never to the container. `backends` is written only by **Connect Model Servers**: one entry per connected server (keyed by package id) with the models it served when the action ran (`id`, `contextWindow` when the server reported one, `image`). `setupMain` reads it reactively, so a change restarts the daemon. Providers the user adds in Settings → Models, and their keys, belong to `dsh` alone; the package touches only routes named `startos-*`. Releases before `0.2.0-rc.2:0` also kept a DeepSeek key in `store.json` (`apiKey`, from the removed **Set DeepSeek API Key** action) and injected it as `DEEPSEEK_API_KEY`. Nothing reads it now, and the `0.2.0-rc.2:0` migration deletes it from `store.json`, so a user who relied on it re-enters the key in Settings → Models after updating.
 
 ## Dependencies
 
@@ -116,7 +116,7 @@ One interface, serving the agent's browser UI behind an authentication gate.
 
 The port is bound on the `webui` MultiHost and is not masked.
 
-**Authentication is enforced by the OS reverse proxy, not by the service.** `dsh` has no login of its own — its webserver takes a host and a port and nothing else — so the binding sets `proxy.auth` to HTTP basic with username `admin` and the password from `store.json`. Requests that fail the check get `401` at the edge and never reach the container. The credential is read reactively in `setupInterfaces`, so **Set Web Interface Password** takes effect without a restart.
+**The addresses StartOS publishes are gated by the OS reverse proxy, not by the service.** `dsh` has no login of its own — its webserver takes a host and a port and nothing else — so the binding always sets `proxy.auth` to HTTP basic with username `admin` and the password from `store.json`; with no password the credential list is empty and the gate admits nobody. Requests that fail the check get `401` at the edge and never reach the container. **The relay port is also reachable from other services on the same server without that gate** (see Limitations and Differences): the proxy only guards the addresses StartOS publishes. The credential is read reactively in `setupInterfaces`, so **Set Web Interface Password** takes effect without a restart.
 
 The gate covers both the plain-HTTP and HTTPS addresses. Prefer HTTPS: HTTP basic auth does not encrypt the credential, and a plaintext connection also exposes the conversation and workspace traffic to anyone able to observe it.
 
@@ -136,7 +136,7 @@ The package itself contacts only the model servers it connects: **Connect Model 
 
 Set a password, open the interface, choose a model provider. There is no account to create.
 
-Installing raises one task: **Set Web Interface Password**, `critical`, so the service will not start until it has run. Without a stored password the proxy would have no credential to enforce, and the agent's shell would be open to anyone who could reach the address. No model key is required by StartOS. On first open, `dsh`'s own onboarding asks for a DeepSeek key unless some provider can already serve requests, and Settings → Models adds any other provider instead.
+Installing raises one task: **Set Web Interface Password**, `critical`, so the service will not start until it has run. Without a stored password the gate has an empty credential list and admits nobody, so the published addresses stay closed until one is set. No model key is required by StartOS. On first open, `dsh`'s own onboarding asks for a DeepSeek key unless some provider can already serve requests, and Settings → Models adds any other provider instead.
 
 ### Local models
 
@@ -208,7 +208,7 @@ A restored instance is immediately usable: providers and keys come back with it.
 
 ## Limitations and Differences
 
-1. **Authentication is at the edge, on both HTTP and HTTPS addresses.** The OS reverse proxy checks the password before forwarding requests to the relay. Plain HTTP still exposes the credential and session traffic to network observers; use HTTPS.
+1. **The gate is at the edge, on both HTTP and HTTPS addresses.** The OS reverse proxy checks the password before forwarding requests to the relay, but only for the addresses StartOS publishes: the relay listens on `0.0.0.0:4201`, so another service on the same server can reach it directly, without the password. When a request there comes from a trusted `Host`, asks for HTML and is refused by `dsh`, the relay answers with a redirect that carries `dsh`'s launch token (`agent/web-proxy.js`); following it signs the caller in to `dsh`, which includes the agent's shell. The `Host` check reads a header the caller sets, so it does not identify the caller. This holds with or without a password. It is read from the code and has not been tested live. Plain HTTP still exposes the credential and session traffic to network observers; use HTTPS.
 2. **The agent's shell is confined to the container, not to the workspace.** `bubblewrap` and `landlock-run` are present and probe as fully functional, but the container is the boundary — all of `/data`, including the model keys and every stored conversation, is reachable from a command the agent runs.
 3. **Pinning the image does not pin the agent.** Upstream ships prereleases whose own dependencies are caret ranges, so rebuilding this repository unchanged can produce an image with different agent internals.
 4. **The `startos-*` routes are read-only in practice.** The Models page can edit or delete them, but the next start rewrites them from `store.json`. Their model lists are fixed at the last **Connect Model Servers** run.
