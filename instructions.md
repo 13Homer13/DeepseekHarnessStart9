@@ -1,8 +1,8 @@
 # DeepSeek Harness
 
-The agent this service runs can execute shell commands in its own workspace on your server. Anyone
-who can open its web interface and get past the password can make it do that — so decide where you
-want the interface reachable before you start using it.
+The agent can run commands that access all of this service's data, not only the selected workspace.
+**Do not run this service alongside services you don't trust.** Other services on the same StartOS
+server can access the agent while it is running without the web interface password.
 
 ## Documentation
 
@@ -16,8 +16,8 @@ want the interface reachable before you start using it.
 ## What you get on StartOS
 
 - **The DeepSeek Harness web interface**, where you chat with the agent and watch it work.
-- **A password on the front door.** The agent has no login of its own, so StartOS asks for one before
-  any request reaches it.
+- **A password on the addresses StartOS publishes.** Your browser asks for it when you open one of
+  those addresses.
 - **A workspace on your server** at `/data/projects` — every project folder you create, plus the files
   the agent writes, kept on your own disk and included in your backups.
 - **Your chat history**, also kept on the server and backed up.
@@ -78,8 +78,8 @@ addresses can't be reached from inside DeepSeek Harness, so you get a "could not
 
 ### Actions
 
-- **Set Web Interface Password** — generates a new password for the interface. Run it to rotate;
-  the old one stops working straight away, and the new one takes effect without a restart.
+- **Set Web Interface Password** — generates the first password. Use **Reset Web Interface Password**
+  to replace it without restarting the service.
 - **Connect Model Servers** — adds the models of Strata, llama.cpp, vLLM, or Ollama on this server to
   the model menu, or removes them when you untick a server. Run it again after changing a server's
   model.

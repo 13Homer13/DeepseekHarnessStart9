@@ -1,18 +1,18 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.2.2-rc.5:0',
+  version: '0.2.2-rc.5:1',
   releaseNotes: {
     en_US:
-      'Updates DeepSeek Harness to 0.2.2-rc.5. Better handling of unexpected model responses. Web search on DeepSeek models now uses DeepSeek server-side search with no per-search charge; other models keep using the DeepSeek Search API. Full release notes: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5',
+      'The web interface now rejects all requests at addresses published by StartOS until you set a password. The password does not protect against access from other services on the same server.',
     es_ES:
-      'Actualiza DeepSeek Harness a 0.2.2-rc.5. Mejor manejo de respuestas inesperadas del modelo. La búsqueda web en modelos de DeepSeek ahora usa la búsqueda del lado del servidor de DeepSeek, sin cargo por búsqueda; los demás modelos siguen usando la API de búsqueda de DeepSeek. Notas de versión completas: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5',
+      'La interfaz web ahora rechaza todas las solicitudes en las direcciones publicadas por StartOS hasta que establezcas una contraseña. La contraseña no impide el acceso desde otros servicios en el mismo servidor.',
     de_DE:
-      'Aktualisiert DeepSeek Harness auf 0.2.2-rc.5. Besserer Umgang mit unerwarteten Modellantworten. Die Websuche bei DeepSeek-Modellen nutzt jetzt die serverseitige Suche von DeepSeek ohne Gebühr pro Suche; andere Modelle verwenden weiterhin die DeepSeek-Such-API. Vollständige Versionshinweise: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5',
+      'Die Weboberfläche weist jetzt alle Anfragen an von StartOS veröffentlichte Adressen ab, bis du ein Passwort festlegst. Das Passwort schützt nicht vor Zugriffen durch andere Dienste auf demselben Server.',
     pl_PL:
-      'Aktualizuje DeepSeek Harness do wersji 0.2.2-rc.5. Lepsza obsługa nieoczekiwanych odpowiedzi modelu. Wyszukiwanie w sieci w modelach DeepSeek korzysta teraz z wyszukiwania po stronie serwera DeepSeek, bez opłaty za pojedyncze wyszukiwanie; inne modele nadal korzystają z API wyszukiwania DeepSeek. Pełne informacje o wydaniu: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5',
+      'Interfejs WWW pod adresami publikowanymi przez StartOS odrzuca teraz wszystkie żądania, dopóki nie ustawisz hasła. Hasło nie chroni przed dostępem z innych usług na tym samym serwerze.',
     fr_FR:
-      'Met à jour DeepSeek Harness vers 0.2.2-rc.5. Meilleure gestion des réponses inattendues du modèle. La recherche web sur les modèles DeepSeek utilise désormais la recherche côté serveur de DeepSeek, sans frais par recherche ; les autres modèles continuent d’utiliser l’API de recherche DeepSeek. Notes de version complètes: https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5',
+      'L’interface web refuse désormais toutes les requêtes sur les adresses publiées par StartOS tant que vous n’avez pas défini de mot de passe. Ce mot de passe ne protège pas contre les accès depuis d’autres services sur le même serveur.',
   },
   migrations: {
     up: async ({ effects }) => {},

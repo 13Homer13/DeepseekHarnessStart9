@@ -5,23 +5,22 @@ import { proxyPort, uiUsername, webuiHostId, webuiInterfaceId } from './utils'
 
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   // dsh ships no authentication at all, so the StartOS reverse proxy gates the
-  // port with HTTP basic auth. Read reactively so the gate follows the
-  // credential the moment set-password writes it.
+  // port with HTTP basic auth. The gate is always set: with no password the
+  // credential list is empty, which admits nobody. Read reactively so the gate
+  // follows the credential the moment set-password writes it.
   const password = await storeJson.read((s) => s?.uiPassword).const(effects)
 
   const multi = sdk.MultiHost.of(effects, webuiHostId)
   const origin = await multi.bindPort(proxyPort, {
     protocol: 'http',
     preferredExternalPort: proxyPort,
-    proxy: password
-      ? {
-          auth: {
-            type: 'basic',
-            credentials: [{ username: uiUsername, password }],
-            realm: null,
-          },
-        }
-      : undefined,
+    proxy: {
+      auth: {
+        type: 'basic',
+        credentials: password ? [{ username: uiUsername, password }] : [],
+        realm: null,
+      },
+    },
   })
 
   const ui = sdk.createInterface(effects, {
