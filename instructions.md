@@ -27,6 +27,30 @@ server can access the agent while it is running without the web interface passwo
 
 Model requests go from your server straight to the provider you chose. Nothing sits in between.
 
+## Using shared volumes as workspaces
+
+StartOS shared volumes let you use folders from the server's storage, attached drives, or network shares as DeepSeek Harness workspaces. Each grant has its own read-only or read/write access mode.
+
+**To grant a shared volume:**
+
+1. In StartOS, go to **DeepSeek Harness → Shared Volumes**.
+2. Grant a volume read-only or read/write.
+3. Wait for the service to restart (a few seconds).
+4. Open the **Web Interface** and start a new conversation.
+5. In the folder picker, browse to `/mnt/volumes/<volume-name>` or enter the path directly (for example, `/mnt/volumes/development`) and select it.
+
+The default workspace `/data/projects` still works and is recommended for most use. Shared volumes are optional and don't change the default behavior.
+
+**Important: selecting a workspace does not isolate the agent.** Its shell can reach all granted folders and all of this service's data. A read/write grant lets the agent create, change and delete files in that folder. Grant only the folders you need, preferably read-only where sufficient. File contents used in conversations may go to the configured model provider.
+
+**Offline or missing folders:** If a shared volume is offline when the service starts, it appears as an empty, unreadable placeholder. The service starts anyway, and the **Shared Volumes** health check names the unavailable volume. Once the volume is back online, restart the service to remount it.
+
+**Renamed or revoked volumes:** Renaming a volume changes its path (`/mnt/volumes/<old-name>` becomes `/mnt/volumes/<new-name>`). Old conversations still point to the old path and will fail until you reselect the workspace. Revoking a volume removes its mount; old conversations pointing to it will fail. If you grant a different volume under the old name later, old conversations will point to the new volume's contents.
+
+**CIFS (network share) limitations:** Network shares don't support normal file mode or owner changes. When the agent edits an existing file on a CIFS share, the write may report a permission error even though the file contents were saved. Check the actual file contents before retrying.
+
+**Backups:** A StartOS backup of this service includes `/data/projects`, conversation history, settings and stored credentials, but **not shared volume contents**. Shared volumes are backed up separately as their own volumes. A restored shared volume is a new copy with a new ID and no grants: grant it again and reselect workspaces as needed. Uninstalling or rolling back this service leaves shared contents untouched.
+
 ## Getting set up
 
 1. Run **Set Web Interface Password**. The service will not start until you do. Save what it gives

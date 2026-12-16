@@ -6,6 +6,9 @@ const dict = {
   'Web Interface': 1,
   'The web interface is not responding yet': 2,
   'The web interface is ready': 3,
+  'Shared Volumes': 4,
+  'The following shared volumes could not be mounted: ${volumes}': 5,
+  'All granted shared volumes mounted successfully.': 6,
   // interfaces.ts
   'The DeepSeek Harness agent — chat, workspace files, and its shell': 10,
   // actions/setPassword.ts

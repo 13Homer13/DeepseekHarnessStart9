@@ -20,6 +20,7 @@ DeepSeek Harness is DeepSeek's own coding agent: a chat interface over a model t
 
 - [Image and Container Runtime](#image-and-container-runtime)
 - [Volume and Data Layout](#volume-and-data-layout)
+- [Shared Volumes](#shared-volumes)
 - [File Models](#file-models)
 - [Dependencies](#dependencies)
 - [Network Access and Interfaces](#network-access-and-interfaces)
@@ -67,6 +68,26 @@ Two facts about the image are easy to break. `dsh`'s native pieces arrive as pla
 Inside `/data/dsh`, model providers and other in-app settings live in `profiles/web/cordis.patch.yml` (what Settings → Models writes, and where the package keeps its `startos-*` provider routes — see [Dependencies](#dependencies)), and keys entered in the app live in `.credentials.yaml`, along with the secret that signs the browser's session cookie. Releases of `dsh` before 0.2 kept settings in `/data/dsh/settings.yaml`. `dsh` 0.2 imports that file into the profile on its first start and renames it to `settings.yaml.imported`.
 
 Each conversation runs in a workspace folder the user picks. `dsh`'s folder picker opens on `$HOME`, so the entrypoint sets `HOME=/data/projects`. Otherwise it would open on `/root`, which isn't on the volume and is lost on every rebuild. The agent's own dotfiles (`.npm`, `.cache`, git config) land in `/data/projects` for the same reason.
+
+## Shared Volumes
+
+Requires StartOS 0.4.3 or later. Shared volumes are optional storage the user grants to this service: folders on the server's data drive, attached drives, or network shares (CIFS/SMB). The manifest declares `sharedVolumes: true`, which enables the service's **Shared Volumes** controls in StartOS. Granting a volume is the only switch; nothing in this package's actions selects volumes.
+
+Each granted volume mounts at `/mnt/volumes/<volume name>`, read-only or read/write as granted. The name is a unique single-folder name from StartOS, used verbatim (spaces, casing, Unicode preserved). The mount path is a compatibility contract: `dsh` persists absolute workspace paths in projects and conversations, so changing the mountpoint convention requires a compatibility plan.
+
+**Mounting behavior.** `main` reads the grants reactively with `sdk.getSharedVolumes(effects).const()`, so granting, revoking, renaming a volume or changing its access restarts the service. Each mount is tried with `tryMountSharedVolume`. A volume that is offline at start is left as an empty, unreadable placeholder; the service starts anyway, and the **Shared Volumes** health check names it. Only explicit `unavailable` outcomes (including timeout) are tolerated; authorization, path and internal errors surface.
+
+**Workspace selection.** Users browse to `/mnt/volumes/<name>` in the folder picker or enter the path directly. The default workspace `/data/projects` still works and is recommended for most use. Selecting a shared-volume workspace does not isolate the agent: its shell can reach all granted folders and all of this service's data. A read/write grant lets the agent create, change and delete files in that folder.
+
+**Renamed volumes.** Renaming a volume changes its path. Old conversations still point to the old path and will fail until the user reselects the workspace. If a different volume is later granted under the old name, old conversations will point to the new volume's contents. No mapping store or old-name database is used; the stable volume ID is used for SDK operations, but the name is only the visible path.
+
+**Revoked volumes.** Revoking a volume removes its mount. Old conversations pointing to it will fail. The next reactive evaluation reflects the new grant set.
+
+**CIFS (network share) limitations.** CIFS does not support normal file mode or owner changes. `dsh`'s file-operations publication pattern creates a staging file with mode 0o600, writes content, syncs, then calls `chmod` to match the existing file's mode before renaming it over the target. On CIFS, the `chmod` fails with EPERM when updating an existing file, even though the content was successfully written and synced to the temp file. The failure is reported as a write error; check the actual file contents before retrying. Creating a new file (no existing mode to preserve) does not call `chmod` and works normally.
+
+**Backup ownership.** A StartOS backup of this service (`sdk.Backups.ofVolumes('main')`) includes `/data/projects`, conversation history, settings and stored credentials, but **not shared volume contents**. Shared volumes are independent backup items backed up as their own volumes. A restored shared volume is a new local copy with a new ID and no grants: the user must grant it again and reselect workspaces as needed. Restored conversations may point to missing storage. Uninstalling or rolling back this service leaves shared contents untouched. Do not duplicate shared backups.
+
+**Health check.** The **Shared Volumes** check appears only when grants exist. On success it reports "All granted shared volumes mounted successfully." On failure it names every unavailable grant. The check uses `onceTrigger` and evaluates once per reactive evaluation, not continuous polling. Recovery (volume coming back online) requires a service restart to remount.
 
 ## File Models
 
