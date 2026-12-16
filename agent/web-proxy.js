@@ -21,11 +21,8 @@
 //   interface from its dashboard, a cross-site navigation, and a Strict
 //   cookie set in that chain is withheld on the next hop — the exchange would
 //   loop. Lax still keeps it off cross-site subrequests.
-// - A link to the home page from another site is passed on as if typed into the
-//   address bar (`Sec-Fetch-Site: none`). dsh 0.3 answers 403 to any request
-//   marked cross-site, so sign-in would never start. Only a top-level GET of
-//   `/` on a trusted Host: the linking site can't read that page, and API
-//   calls, frames and WebSockets keep dsh's check.
+// - Cross-site links to either index entry reach sign-in. The fetch metadata
+//   exception applies only to top-level GETs of `/` on a trusted Host.
 // - Every HTML page gets `__DSH_TRANSPORT__ = {ownsHost: true}`. dsh's browser
 //   code treats a non-loopback page as untrusted and hides Settings (the Models
 //   page included) behind memory-only storage; this flag is its own switch
@@ -72,13 +69,21 @@ function trustedHost(req) {
   }
 }
 
-function isHomeNavigation(req) {
+function isDocumentNavigation(req) {
   return (
     req.method === 'GET' &&
-    /^\/(\?|$)/.test(req.url) &&
     req.headers['sec-fetch-mode'] === 'navigate' &&
     req.headers['sec-fetch-dest'] === 'document'
   )
+}
+
+function redirect(res, location) {
+  res.writeHead(303, {
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+    location,
+  })
+  res.end()
 }
 
 function launchToken() {
@@ -107,10 +112,15 @@ const server = http.createServer((req, res) => {
   if (html) delete headers['accept-encoding']
   if (
     headers['sec-fetch-site'] === 'cross-site' &&
-    isHomeNavigation(req) &&
+    isDocumentNavigation(req) &&
     trustedHost(req)
   ) {
-    headers['sec-fetch-site'] = 'none'
+    const path = req.url.split('?', 1)[0]
+    if (path === '/index.html') {
+      redirect(res, '/')
+      return
+    }
+    if (path === '/') headers['sec-fetch-site'] = 'none'
   }
 
   const upstreamReq = http.request(
@@ -133,12 +143,7 @@ const server = http.createServer((req, res) => {
           : null
       if (token) {
         upstreamRes.resume()
-        res.writeHead(303, {
-          'cache-control': 'no-store',
-          'referrer-policy': 'no-referrer',
-          location: `/?token=${encodeURIComponent(token)}`,
-        })
-        res.end()
+        redirect(res, `/?token=${encodeURIComponent(token)}`)
         return
       }
 

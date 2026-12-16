@@ -78,8 +78,10 @@ addresses can't be reached from inside DeepSeek Harness, so you get a "could not
 
 ### Actions
 
-- **Set Web Interface Password** — generates the first password. Use **Reset Web Interface Password**
-  to replace it without restarting the service.
+- **Set Web Interface Password** — generates the first password. **Reset Web Interface Password**
+  replaces it for new requests without a restart. To lock out a device, reset the password and
+  then restart the service to close its existing connection. Signing a device out in
+  **Settings → Remote connection** does not change the StartOS password.
 - **Connect Model Servers** — adds the models of Strata, llama.cpp, vLLM, or Ollama on this server to
   the model menu, or removes them when you untick a server. Run it again after changing a server's
   model.
