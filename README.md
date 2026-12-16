@@ -9,7 +9,7 @@
 > the upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-DeepSeek Harness is DeepSeek's own coding agent: a chat interface over a model that can read, write and execute code in a workspace directory. This package runs its browser interface (`dsh web`, from the `@deepseek-ai/dsh` npm package) as a StartOS service, with the workspace and the conversation history on the server's own volume. Upstream's own sign-in assumes the browser runs on the same machine, so the package puts the interface behind the OS reverse proxy's basic-auth gate and signs the browser in to `dsh` behind it. That also makes the in-app **Settings → Models** page usable, which is where any model provider is added: DeepSeek, a catalog provider such as OpenAI or Anthropic, or any self-hosted OpenAI-compatible server. Model servers packaged for StartOS on the same box (Strata, llama.cpp, vLLM, Ollama) are wired in by the **Connect Model Servers** action instead, with no address or key to type, and become optional dependencies while connected.
+DeepSeek Harness is DeepSeek's own coding agent: a chat interface over a model that can read, write and execute code in a workspace directory. This package runs its browser interface (`dsh web`, from the `@deepseek-ai/dsh` npm package) as a StartOS service, with the workspace and the conversation history on the server's own volume. Upstream's own sign-in expects a token link or an already signed-in device, so the package puts the interface behind the OS reverse proxy's basic-auth gate and signs the browser in to `dsh` behind it. That also makes the in-app **Settings → Models** page usable, which is where any model provider is added: DeepSeek, a catalog provider such as OpenAI or Anthropic, or any self-hosted OpenAI-compatible server. Model servers packaged for StartOS on the same box (Strata, llama.cpp, vLLM, Ollama) are wired in by the **Connect Model Servers** action instead, with no address or key to type, and become optional dependencies while connected.
 
 - **Upstream repo:** <https://github.com/deepseek-ai/deepseek-harness>
 - **Wrapper repo:** <https://github.com/Start9-Community/DeepseekHarnessStart9>
@@ -47,7 +47,7 @@ One image, built from this repository's `Dockerfile` — upstream publishes to n
 | ------------ | ------------------------------------------------------------------------------------------- |
 | `webui`      | `dsh web` plus the relay in front of it — the only subcontainer, and the one to `attach` to |
 
-Two facts about the image are easy to break. `dsh`'s native pieces arrive as platform `optionalDependencies` — `@deepseek-ai/node-addon-system` (the shell sandbox's Landlock launcher), ripgrep for the agent's search tools, and sharp for image input — and the build fails unless each one loads, so a bump that loses one is caught at build time rather than at first use. And `dsh` is published only as prereleases whose own dependencies are caret ranges on prereleases, so pinning it does not pin the agent's internals: two builds of the same pin can differ.
+Two facts about the image are easy to break. `dsh`'s native pieces arrive as platform `optionalDependencies` — `@deepseek-ai/node-addon-system` (the shell sandbox's Landlock launcher), ripgrep for the agent's search tools, and sharp for image input — and the build fails unless each one loads, so a bump that loses one is caught at build time rather than at first use. And pinning `dsh` does not pin everything under it: it pins its own `@deepseek-ai/dsh-*` packages exactly, but takes others, such as the `cordis` plugin framework, as version ranges, so two builds of the same pin can differ.
 
 ## Volume and Data Layout
 
@@ -93,7 +93,7 @@ Host ids and internal ports are imported from each package (`<id>-startos/starto
 
 **How a connected server reaches `dsh`.**
 
-1. `setupMain` resolves each server's bridge address with `sdk.host.getBridgeAddress(...).const()` (`http://10.0.3.1:<assigned port>/v1`). For a keyed server it bind-mounts that server's `public` volume read-only under the `startos` volume and reads `credentials.json` with `.const()`. So an install, an uninstall, a port change, or a key rotation restarts the daemon once, and it heals.
+1. `setupMain` resolves each server's bridge address with `sdk.host.getBridgeAddress(...).const()` (`http://startos.internal:<assigned port>/v1`). For a keyed server it bind-mounts that server's `public` volume read-only under the `startos` volume and reads `credentials.json` with `.const()`. So an install, an uninstall, a port change, or a key rotation restarts the daemon once, and it heals.
 2. A server that is uninstalled, or has published no key yet, is left out entirely: no route and no env var.
 3. Each remaining server becomes a `dsh` provider route, `startos-<id>` (for example `startos-llama-cpp`), with display name "`<Title>` (StartOS)". Its `apiKeyEnv` names `STARTOS_<ID>_API_KEY`, which carries the key. A keyless server gets `no-key-required`, because `pi-ai`'s OpenAI-compatible client refuses an empty key.
 4. The routes travel to the container as JSON in `STARTOS_PROVIDERS`. Before `dsh` starts, the entrypoint runs `agent/startos-providers.mjs`, which writes them into the `llm-pi-ai` entry of `profiles/web/cordis.patch.yml`. It replaces every `startos-*` route and drops the ones no longer connected. It leaves the user's own providers, comments, and `!!js` expressions as they were, using the same YAML library and row lookup as `dsh`'s config editor. On a fresh install the profile does not exist yet, so the entrypoint first runs `dsh web --dump-config` to create it. The same script deletes every `STARTOS_*_API_KEY` ref from `/data/dsh/.credentials.yaml`, keeping comments and every other key, and leaving the file at mode 600. The Models page saves a key typed into a "(StartOS)" provider's card under that route's `apiKeyEnv`, and `dsh` resolves its credential file before the process environment. So a stale key typed there would override the injected one on every start, and chats would fail with "API key invalid" (`pi-ai` reports a 401 as an auth error). The log line `removed keys saved in the app for StartOS model servers` names the refs it deleted, never their values. A key typed while `dsh` runs takes effect immediately, because `dsh` watches the file, and it lasts until the next start.
@@ -104,7 +104,7 @@ The managed routes cannot live anywhere other than the user's patch. A `--patch`
 
 ## Session Log Upload
 
-`dsh` can attach session logs to requests it sends to the official DeepSeek API (the `dsh_session_log` field, from the `session-log-deepseek` plugin, on by default upstream). This package turns it off: before `dsh` starts, `agent/startos-providers.mjs` writes `enabled: false` to that plugin's row in `cordis.patch.yml` when the row has no `enabled` key. The **Upload Session Log when using the official model API** switch in **Settings → General** writes the same key, so a user's choice stays in place across restarts and updates. It has no effect on requests to other providers.
+`dsh` can attach session logs to requests it sends to the official DeepSeek API (the `dsh_session_log` field, from the `session-log-deepseek` plugin, on by default upstream). This package turns it off: before `dsh` starts, `agent/startos-providers.mjs` writes `enabled: false` to that plugin's row in `cordis.patch.yml` when the row has no `enabled` key. The **Upload session log when using the official model API** switch in **Settings → General** writes the same key, so a user's choice stays in place across restarts and updates. It has no effect on requests to other providers.
 
 ## Network Access and Interfaces
 
@@ -122,11 +122,11 @@ The gate covers both the plain-HTTP and HTTPS addresses. Prefer HTTPS: HTTP basi
 
 Port 4201 is a relay, not the application. `dsh web` accepts only `127.0.0.1` or `0.0.0.0` as a bind address and hard-refuses the latter, and the OS proxy dials the container's bridge address — so `agent/web-proxy.js` listens on 4201 and forwards to loopback, passing request headers through untouched apart from the sign-in and page handling below (WebSocket upgrades and SSE streams included, which is what makes replies render as they arrive).
 
-Headers pass through because `dsh` fences its own `/api` routes on the `Host` header, and the daemon is launched with a `--trusted-host` for every authority this interface answers to, read from `sdk.host.getOwn` and refreshed when the user enables or disables an address. Rewriting `Host` to the loopback authority would also work and would need no such wiring — but it defeats the fence, which is the package's second line of defence against a hostile page in the user's browser reaching the agent.
+`Host` and `Origin` pass through because `dsh` fences its routes on the `Host` header, and the daemon is launched with a `--trusted-host` for every authority this interface answers to, read from `sdk.host.getOwn` and refreshed when the user enables or disables an address. Rewriting `Host` to the loopback authority would also work and would need no such wiring — but it defeats the fence, which is the package's second line of defence against a hostile page in the user's browser reaching the agent.
 
-An authority missing from that list shows up as HTTP `403` on `/api`, not as a connection error: the page loads and the app is inert. The `webui` subcontainer logs the trusted list at startup (`[webui] starting dsh web on … (trusted: …)`) — check it first.
+An authority missing from that list gets HTTP `403` from `dsh`, for the page itself as well as `/api`, not a connection error. The `webui` subcontainer logs the trusted list at startup (`[webui] starting dsh web on … (trusted: …)`) — check it first.
 
-**The relay also signs the browser in to `dsh`.** The entrypoint keeps the per-process launch token in a mode-600 runtime file, outside `/data` and the logs. If `dsh` still reports a sign-in error after StartOS accepts the password, reopen the published **Web Interface** and check the `webui` subcontainer's startup logs. First sign-in lands on the home page even when the user opens a deep link. The `dsh` session cookie lasts 30 days and survives restarts. The relay rewrites it from `SameSite=Strict` to `Lax` so sign-in works when opened from the StartOS dashboard.
+**The relay also signs the browser in to `dsh`.** The entrypoint keeps the per-process launch token in a mode-600 runtime file, outside `/data` and the logs. If `dsh` still reports a sign-in error after StartOS accepts the password, reopen the published **Web Interface** and check the `webui` subcontainer's startup logs. First sign-in lands on the home page even when the user opens a deep link. The `dsh` session cookie lasts 30 days and survives restarts. The relay rewrites it from `SameSite=Strict` to `Lax` so sign-in works when opened from the StartOS dashboard. `dsh` also answers `403` to any request the browser marks as cross-site (`Sec-Fetch-Site: cross-site`). For a top-level visit to `/` on a trusted host, the relay sends `none` instead, so a link from a dashboard on another domain still signs in. API calls, frames and WebSockets keep the check.
 
 **And it marks every page as owning the Host.** `dsh`'s browser code shows Settings, the Models page included, as memory-only and unsaveable whenever the page's hostname is not loopback. The relay inserts `<script>globalThis.__DSH_TRANSPORT__={ownsHost:true}</script>` after `<head>` in every HTML response, which is `dsh`'s own switch for "this page owns the Host". To do that it asks `dsh` for HTML uncompressed; everything else passes through, gzip included. Without this the Models page cannot add a provider. That was the reason the package used to work with DeepSeek only.
 
@@ -142,14 +142,14 @@ Installing raises one task: **Set Web Interface Password**, `critical`, so the s
 
 Strata, llama.cpp, vLLM, or Ollama on the same box: run **Connect Model Servers** while the server is running with a model loaded. Its models appear under "`<Title>` (StartOS)" in the model picker. See [Dependencies](#dependencies) for how.
 
-Any other OpenAI-compatible server is added in Settings → Models → **Add a custom provider**, with protocol **OpenAI Chat Completions**. The base URL must be reachable from inside this service's container:
+Any other OpenAI-compatible server is added in Settings → Models → **Add model provider → Custom model API**, with protocol **OpenAI Chat Completions**. The base URL must be reachable from inside this service's container:
 
-| Form                                            | Works                                                                      |
-| ----------------------------------------------- | -------------------------------------------------------------------------- |
-| A server elsewhere on the LAN, by its address   | Yes                                                                        |
-| `http://10.0.3.1:<plain-HTTP port>/v1` (bridge) | Yes, but the port is assigned per box and not shown on Interfaces          |
-| This box's own LAN IP or `.local` name          | No — refused from inside a container                                       |
-| Another service's HTTPS address on this box     | No — the OS root CA is not trusted, and that port may be behind basic auth |
+| Form                                                    | Works                                                                      |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A server elsewhere on the LAN, by its address           | Yes                                                                        |
+| `http://startos.internal:<plain-HTTP port>/v1` (bridge) | Yes, but the port is assigned per box and not shown on Interfaces          |
+| This box's own LAN IP or `.local` name                  | No — refused from inside a container                                       |
+| Another service's HTTPS address on this box             | No — the OS root CA is not trusted, and that port may be behind basic auth |
 
 `<package-id>.startos` names may still resolve, but StartOS has deprecated them, so don't recommend them. `pi-ai`'s OpenAI-compatible client requires a key even when the server ignores it, so a keyless server needs any placeholder value in the key field. A "could not reach https://<LAN IP>:<port>/v1/models" error in the Models page is the LAN-address case above.
 
@@ -210,9 +210,11 @@ A restored instance is immediately usable: providers and keys come back with it.
 
 1. **The proxy gate does not protect against other services on the same server.** They can reach the relay without passing through the StartOS proxy and access the agent's shell while DeepSeek Harness is running.
 2. **The agent's shell is confined to the container, not to the workspace.** `bubblewrap` and `landlock-run` are present and probe as fully functional, but the container is the boundary — all of `/data`, including the model keys and every stored conversation, is reachable from a command the agent runs.
-3. **Pinning the image does not pin the agent.** Upstream ships prereleases whose own dependencies are caret ranges, so rebuilding this repository unchanged can produce an image with different agent internals.
+3. **Pinning `dsh` does not pin all of its dependencies.** Some are version ranges, so rebuilding this repository unchanged can produce an image with different versions of them.
 4. **The `startos-*` routes are read-only in practice.** The Models page can edit or delete them, but the next start rewrites them from `store.json`. Their model lists are fixed at the last **Connect Model Servers** run.
 5. **The working Models page leans on an upstream hook that isn't a public contract.** `__DSH_TRANSPORT__.ownsHost` exists for `dsh`'s own in-browser worker shell. If a future `dsh` moves it, Settings goes back to memory-only in the browser (providers can be "added" but vanish on reload) while everything else still works.
+6. **Signing a device out in Settings → Remote connection doesn't keep it out.** The relay signs in again any browser that has passed the StartOS password, so the device gets a new `dsh` session the next time it opens the page. To lock a device out, run **Reset Web Interface Password**, then restart the service: a tab that is already open can stay connected until the restart.
+7. **Remote connection can't offer a QR code, and the link it copies doesn't work from another device.** `dsh` knows only its own loopback address, so the link points to `127.0.0.1:4200`. On another device, open the published **Web Interface** address instead.
 
 ---
 
@@ -249,7 +251,7 @@ tasks:
   - { action: set-password, severity: critical }
 model_providers: configured in-app (Settings → Models), stored in /data/dsh/profiles/web/cordis.patch.yml
 startos_model_routes: startos-<package id> in that file, rewritten on every start from store.json backends
-local_llm_base_url: bridge address only (http://10.0.3.1:<assigned port>/v1); never the LAN IP, .local, or <id>.startos
+local_llm_base_url: bridge address only (http://startos.internal:<assigned port>/v1); never the LAN IP, .local, or <id>.startos
 health_checks:
   - webui # displayed "Web Interface"
 ```
