@@ -14,7 +14,7 @@ import { dshPort, proxyPort, webuiHostId, webuiInterfaceId } from './utils'
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting DeepSeek Harness'))
 
-  // dsh fences its /api routes on the Host header. It cannot know the address
+  // dsh fences its routes on the Host header. It cannot know the address
   // the user enabled, so hand it every hostname this interface answers to and
   // let the fence do its job; the daemon restarts when that set changes.
   const trustedHosts = await sdk.host
@@ -53,7 +53,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       effects,
       { imageId: 'main' },
       sdk.Mounts.of().mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: null,
         mountpoint: '/data',
         readonly: false,

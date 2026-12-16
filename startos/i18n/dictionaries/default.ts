@@ -18,7 +18,7 @@ const dict = {
   Username: 22,
   Password: 23,
   // init/watchPassword.ts
-  'The agent can run shell commands and has no login of its own — set a password before starting it': 25,
+  'The agent can run shell commands — set a password before starting it': 25,
   // actions/connectModelServers.ts
   'Connect Model Servers': 30,
   "Give the agent the models served by Strata, llama.cpp, vLLM, or Ollama on this server, with no address or key to type. Run it again after changing a server's model.": 31,

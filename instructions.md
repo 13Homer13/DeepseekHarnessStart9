@@ -78,8 +78,10 @@ addresses can't be reached from inside DeepSeek Harness, so you get a "could not
 
 ### Actions
 
-- **Set Web Interface Password** — generates the first password. Use **Reset Web Interface Password**
-  to replace it without restarting the service.
+- **Set Web Interface Password** — generates the first password. **Reset Web Interface Password**
+  replaces it for new requests without a restart. To lock out a device, reset the password and
+  then restart the service to close its existing connection. Signing a device out in
+  **Settings → Remote connection** does not change the StartOS password.
 - **Connect Model Servers** — adds the models of Strata, llama.cpp, vLLM, or Ollama on this server to
   the model menu, or removes them when you untick a server. Run it again after changing a server's
   model.
@@ -89,7 +91,7 @@ providers named "(StartOS)" belong to **Connect Model Servers**: changes you mak
 are undone the next time the service starts. Leave their API key field blank. StartOS supplies the
 key, and a key typed there is removed on the next start.
 
-Session logs are not uploaded to DeepSeek unless you turn on **Upload Session Log when using the
+Session logs are not uploaded to DeepSeek unless you turn on **Upload session log when using the
 official model API** in **Settings → General**. The setting only applies to DeepSeek's own API.
 
 ## Limitations
