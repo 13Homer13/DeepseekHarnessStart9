@@ -5,10 +5,9 @@ export const webuiHostId = 'webui'
 export const webuiInterfaceId = 'webui'
 export const uiUsername = 'admin'
 
-/**
- * The path where a shared volume is mounted inside the subcontainer.
- * Volume names are unique single-folder names from StartOS, used verbatim.
- */
-export function sharedVolumePath(name: string): string {
-  return `/mnt/volumes/${name}`
+export const sharedVolumeRoot = '/mnt/volumes'
+
+// A volume rename must leave saved workspace paths unchanged.
+export function sharedVolumePath(id: string, root = sharedVolumeRoot): string {
+  return `${root}/${id}`
 }

@@ -20,7 +20,7 @@ DeepSeek Harness is DeepSeek's own coding agent: a chat interface over a model t
 
 - [Image and Container Runtime](#image-and-container-runtime)
 - [Volume and Data Layout](#volume-and-data-layout)
-- [Shared Volumes](#shared-volumes)
+  - [Shared Volumes](#shared-volumes)
 - [File Models](#file-models)
 - [Dependencies](#dependencies)
 - [Network Access and Interfaces](#network-access-and-interfaces)
@@ -52,16 +52,16 @@ Two facts about the image are easy to break. `dsh`'s native pieces arrive as pla
 
 ## Volume and Data Layout
 
-`main` holds everything that persists. `startos` holds only mount points.
+`main` holds persistent application state. `startos` holds mount points.
 
-| Volume    | Mount Point                         | Purpose                                                                         |
-| --------- | ----------------------------------- | ------------------------------------------------------------------------------- |
-| `main`    | `/data`                             | All persistent state                                                            |
-| `startos` | none (package side, not the daemon) | Read-only mounts of connected servers' `public` volumes, to read their API keys |
+| Volume    | Mount Point             | Purpose                                                                      |
+| --------- | ----------------------- | ---------------------------------------------------------------------------- |
+| `main`    | `/data`                 | Persistent application state                                                 |
+| `startos` | `/mnt/volumes` (subpath) | Empty directories for shared mounts; dependency mounts are package-side only |
 
 | Path               | Written by       | Contents                                                          |
 | ------------------ | ---------------- | ----------------------------------------------------------------- |
-| `/data/projects`   | the agent, users | Workspace root — project folders and every file the agent writes  |
+| `/data/projects`   | the agent, users | Default workspace root and local project folders                   |
 | `/data/dsh`        | `dsh`            | Its profile home: sessions, settings, and its own credential file |
 | `/data/store.json` | this package     | The web interface password and the connected model servers        |
 
@@ -69,25 +69,13 @@ Inside `/data/dsh`, model providers and other in-app settings live in `profiles/
 
 Each conversation runs in a workspace folder the user picks. `dsh`'s folder picker opens on `$HOME`, so the entrypoint sets `HOME=/data/projects`. Otherwise it would open on `/root`, which isn't on the volume and is lost on every rebuild. The agent's own dotfiles (`.npm`, `.cache`, git config) land in `/data/projects` for the same reason.
 
-## Shared Volumes
+### Shared Volumes
 
-Requires StartOS 0.4.3 or later. Shared volumes are optional storage the user grants to this service: folders on the server's data drive, attached drives, or network shares (CIFS/SMB). The manifest declares `sharedVolumes: true`, which enables the service's **Shared Volumes** controls in StartOS. Granting a volume is the only switch; nothing in this package's actions selects volumes.
+Each grant mounts at `/mnt/volumes/<volume-id>` with the grant's access mode. `dsh` stores absolute workspace paths, so the package uses StartOS volume IDs rather than names: renaming a volume or regranting the same ID preserves the path, and a different ID can never reuse it.
 
-Each granted volume mounts at `/mnt/volumes/<volume name>`, read-only or read/write as granted. The name is a unique single-folder name from StartOS, used verbatim (spaces, casing, Unicode preserved). The mount path is a compatibility contract: `dsh` persists absolute workspace paths in projects and conversations, so changing the mountpoint convention requires a compatibility plan.
+`main` rebuilds the set of empty mount directories in `startos` and mounts the parent read-only before attaching the individual volumes. When a grant is removed, `dsh` cannot recreate its directory on ephemeral storage when starting a session in a saved workspace.
 
-**Mounting behavior.** `main` reads the grants reactively with `sdk.getSharedVolumes(effects).const()`, so granting, revoking, renaming a volume or changing its access restarts the service. Each mount is tried with `tryMountSharedVolume`. A volume that is offline at start is left as an empty, unreadable placeholder; the service starts anyway, and the **Shared Volumes** health check names it. Only explicit `unavailable` outcomes (including timeout) are tolerated; authorization, path and internal errors surface.
-
-**Workspace selection.** Users browse to `/mnt/volumes/<name>` in the folder picker or enter the path directly. The default workspace `/data/projects` still works and is recommended for most use. Selecting a shared-volume workspace does not isolate the agent: its shell can reach all granted folders and all of this service's data. A read/write grant lets the agent create, change and delete files in that folder.
-
-**Renamed volumes.** Renaming a volume changes its path. Old conversations still point to the old path and will fail until the user reselects the workspace. If a different volume is later granted under the old name, old conversations will point to the new volume's contents. No mapping store or old-name database is used; the stable volume ID is used for SDK operations, but the name is only the visible path.
-
-**Revoked volumes.** Revoking a volume removes its mount. Old conversations pointing to it will fail. The next reactive evaluation reflects the new grant set.
-
-**CIFS (network share) limitations.** CIFS does not support normal file mode or owner changes. `dsh`'s file-operations publication pattern creates a staging file with mode 0o600, writes content, syncs, then calls `chmod` to match the existing file's mode before renaming it over the target. On CIFS, the `chmod` fails with EPERM when updating an existing file, even though the content was successfully written and synced to the temp file. The failure is reported as a write error; check the actual file contents before retrying. Creating a new file (no existing mode to preserve) does not call `chmod` and works normally.
-
-**Backup ownership.** A StartOS backup of this service (`sdk.Backups.ofVolumes('main')`) includes `/data/projects`, conversation history, settings and stored credentials, but **not shared volume contents**. Shared volumes are independent backup items backed up as their own volumes. A restored shared volume is a new local copy with a new ID and no grants: the user must grant it again and reselect workspaces as needed. Restored conversations may point to missing storage. Uninstalling or rolling back this service leaves shared contents untouched. Do not duplicate shared backups.
-
-**Health check.** The **Shared Volumes** check appears only when grants exist. On success it reports "All granted shared volumes mounted successfully." On failure it names every unavailable grant. The check uses `onceTrigger` and evaluates once per reactive evaluation, not continuous polling. Recovery (volume coming back online) requires a service restart to remount.
+`getSharedVolumes(effects).const()` restarts the service on grant, name, source, access mode or observed availability changes. `tryMountSharedVolume` keeps an unreadable placeholder for an unavailable source; authorization, mount path and internal errors still fail startup.
 
 ## File Models
 
@@ -176,7 +164,7 @@ Any other OpenAI-compatible server is added in Settings → Models → **Add mod
 
 ## Actions
 
-Two. Providers other than StartOS model servers are configured in the app.
+The actions manage the proxy password and local model connections, and report shared workspace paths.
 
 ### Set Web Interface Password
 
@@ -199,6 +187,10 @@ Connects installed StartOS model servers (Strata, llama.cpp, vLLM, Ollama) to `d
 - **When to re-run** — after changing a server's model. The model list is the one fetched at the last run, so a model added later doesn't appear until then. Address and key changes heal without it.
 - **Outputs** — the connected servers and their model ids.
 
+### Shared Workspace Paths
+
+Lists copyable workspace paths by volume name when choosing a shared workspace. It reads the current grants, not mount status; check **Shared Volumes** for mount failures. It does not change configuration or restart the service.
+
 ## Tasks
 
 One.
@@ -211,21 +203,24 @@ The password task re-arms whenever the stored password is absent, so it also cov
 
 ## Health Checks
 
-One, on the daemon.
+The daemon checks web readiness independently from shared volume mounts.
 
-| Check   | Displayed       | Probes                                                 |
-| ------- | --------------- | ------------------------------------------------------ |
-| `webui` | "Web Interface" | The relay on 4201, treating its own `502` as not-ready |
+| Check            | Displayed        | Probes                                                       |
+| ---------------- | ---------------- | ------------------------------------------------------------ |
+| `webui`          | Web Interface    | The relay on 4201, treating its own `502` as not-ready         |
+| `shared-volumes` | Shared Volumes   | Initial mount results, only when grants exist                |
 
 Once `dsh` is up a bare request gets its sign-in `401`, which still counts as serving. Releases before `0.2.0-rc.2:0` also had a `deepseek-api` check against the key in `store.json`. It went with the action, because the package no longer holds any model key to probe.
 
 **Web Interface** failing past its two-minute grace period means `dsh` did not come up — the relay answers on 4201 either way, which is why a bare port check would be green while the UI was broken. Read the `webui` subcontainer's logs.
 
+**Shared Volumes** names any grants that did not mount. It reports the last startup result, not ongoing filesystem I/O. StartOS restarts the service to retry when it observes a change in availability.
+
 ## Backups and Restore
 
-The `main` volume is copied wholesale — `sdk.Backups.ofVolumes('main')`. The `startos` volume is not backed up. It holds only mount points, so a connected server's API key never enters this service's backups. Nothing is excluded, so the backup contains the workspace, every stored conversation, and `dsh`'s own settings and credential file, which holds every model key entered in the app. Treat the backup as carrying those keys.
+The `main` volume is copied wholesale — `sdk.Backups.ofVolumes('main')`. The `startos` volume holds mount points only and is not backed up. The backup contains local workspaces, every stored conversation, and `dsh`'s own settings and credential file, which holds every model key entered in the app. Treat the backup as carrying those keys.
 
-A restored instance is immediately usable: providers and keys come back with it. Connected model servers come back as `store.json` `backends`, and their routes are rebuilt on start from whichever of them are installed.
+Connected model servers come back as `store.json` `backends`, and their routes are rebuilt on start from whichever of them are installed. Shared contents are backed up separately. A restored shared volume has a new ID and no grants, so saved workspace paths do not silently switch to the restored copy.
 
 ## Limitations and Differences
 
@@ -236,6 +231,7 @@ A restored instance is immediately usable: providers and keys come back with it.
 5. **The working Models page leans on an upstream hook that isn't a public contract.** `__DSH_TRANSPORT__.ownsHost` exists for `dsh`'s own in-browser worker shell. If a future `dsh` moves it, Settings goes back to memory-only in the browser (providers can be "added" but vanish on reload) while everything else still works.
 6. **Signing a device out in Settings → Remote connection doesn't keep it out.** The relay signs in again any browser that has passed the StartOS password, so the device gets a new `dsh` session the next time it opens the page. To lock a device out, run **Reset Web Interface Password**, then restart the service: a tab that is already open can stay connected until the restart.
 7. **Remote connection can't offer a QR code, and the link it copies doesn't work from another device.** `dsh` knows only its own loopback address, so the link points to `127.0.0.1:4200`. On another device, open the published **Web Interface** address instead.
+8. **Built-in file writes do not publish to CIFS.** `dsh` calls `chmod` on private staging paths for both new files and edits. StartOS CIFS mounts reject those mode changes; `dsh` fails before publishing the destination. A Read/write grant still permits ordinary shell writes that don't change file modes.
 
 ---
 
@@ -251,7 +247,7 @@ subcontainers:
   - webui # dsh web + agent/web-proxy.js
 volumes:
   main: /data
-  startos: package-side mount points for dependencies' public volumes (not backed up)
+  startos: dependency mounts and empty shared workspace mount directories (not backed up)
 file_models:
   - /data/store.json
 startos_managed_env_vars:
@@ -268,6 +264,7 @@ interfaces:
 actions:
   - set-password
   - connect-model-servers
+  - shared-workspace-paths
 tasks:
   - { action: set-password, severity: critical }
 model_providers: configured in-app (Settings → Models), stored in /data/dsh/profiles/web/cordis.patch.yml
@@ -275,4 +272,5 @@ startos_model_routes: startos-<package id> in that file, rewritten on every star
 local_llm_base_url: bridge address only (http://startos.internal:<assigned port>/v1); never the LAN IP, .local, or <id>.startos
 health_checks:
   - webui # displayed "Web Interface"
+  - shared-volumes # only when grants exist
 ```

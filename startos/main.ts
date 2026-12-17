@@ -1,3 +1,4 @@
+import { mkdir, readdir, rmdir } from 'node:fs/promises'
 import {
   apiKeyEnv,
   backendKey,
@@ -13,6 +14,7 @@ import {
   dshPort,
   proxyPort,
   sharedVolumePath,
+  sharedVolumeRoot,
   webuiHostId,
   webuiInterfaceId,
 } from './utils'
@@ -54,27 +56,43 @@ export const main = sdk.setupMain(async ({ effects }) => {
     keyEnv[apiKeyEnv(b)] = key
   }
 
-  // Construct the subcontainer before the daemon chain so we can mount
-  // shared volumes into it. Optional storage: an offline volume is left as
-  // an unreadable placeholder and the service starts anyway.
+  const grants = await sdk.getSharedVolumes(effects).const()
+  const workspaceSlots = 'shared-workspace-mounts'
+  const slotsPath = sdk.volumes.startos.subpath(workspaceSlots)
+  const grantedIds = new Set(grants.map(({ id }) => id))
+  await mkdir(slotsPath, { recursive: true })
+  for (const id of await readdir(slotsPath)) {
+    if (!grantedIds.has(id)) await rmdir(sharedVolumePath(id, slotsPath))
+  }
+  for (const id of grantedIds) {
+    await mkdir(sharedVolumePath(id, slotsPath), { recursive: true })
+  }
+
   const webui = sdk.SubContainer.of(
     effects,
     { imageId: 'main' },
-    sdk.Mounts.of().mountVolume({
-      volume: sdk.volumes.main,
-      subpath: null,
-      mountpoint: '/data',
-      readonly: false,
-    }),
+    sdk.Mounts.of()
+      .mountVolume({
+        volume: sdk.volumes.main,
+        subpath: null,
+        mountpoint: '/data',
+        readonly: false,
+      })
+      // dsh must not recreate revoked workspaces on the container filesystem.
+      .mountVolume({
+        volume: sdk.volumes.startos,
+        subpath: workspaceSlots,
+        mountpoint: sharedVolumeRoot,
+        readonly: true,
+      }),
     'webui',
   )
 
-  const grants = await sdk.getSharedVolumes(effects).const()
   const unavailable: string[] = []
   for (const grant of grants) {
     const outcome = await webui.tryMountSharedVolume({
       id: grant.id,
-      mountpoint: sharedVolumePath(grant.name),
+      mountpoint: sharedVolumePath(grant.id),
       readonly: grant.readonly,
     })
     if (outcome.kind === 'unavailable') {
