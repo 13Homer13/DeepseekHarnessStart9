@@ -54,14 +54,14 @@ Two facts about the image are easy to break. `dsh`'s native pieces arrive as pla
 
 `main` holds persistent application state. `startos` holds mount points.
 
-| Volume    | Mount Point             | Purpose                                                                      |
-| --------- | ----------------------- | ---------------------------------------------------------------------------- |
-| `main`    | `/data`                 | Persistent application state                                                 |
+| Volume    | Mount Point              | Purpose                                                                      |
+| --------- | ------------------------ | ---------------------------------------------------------------------------- |
+| `main`    | `/data`                  | Persistent application state                                                 |
 | `startos` | `/mnt/volumes` (subpath) | Empty directories for shared mounts; dependency mounts are package-side only |
 
 | Path               | Written by       | Contents                                                          |
 | ------------------ | ---------------- | ----------------------------------------------------------------- |
-| `/data/projects`   | the agent, users | Default workspace root and local project folders                   |
+| `/data/projects`   | the agent, users | Default workspace root and local project folders                  |
 | `/data/dsh`        | `dsh`            | Its profile home: sessions, settings, and its own credential file |
 | `/data/store.json` | this package     | The web interface password and the connected model servers        |
 
@@ -205,10 +205,10 @@ The password task re-arms whenever the stored password is absent, so it also cov
 
 The daemon checks web readiness independently from shared volume mounts.
 
-| Check            | Displayed        | Probes                                                       |
-| ---------------- | ---------------- | ------------------------------------------------------------ |
-| `webui`          | Web Interface    | The relay on 4201, treating its own `502` as not-ready         |
-| `shared-volumes` | Shared Volumes   | Initial mount results, only when grants exist                |
+| Check            | Displayed      | Probes                                                 |
+| ---------------- | -------------- | ------------------------------------------------------ |
+| `webui`          | Web Interface  | The relay on 4201, treating its own `502` as not-ready |
+| `shared-volumes` | Shared Volumes | Initial mount results, only when grants exist          |
 
 Once `dsh` is up a bare request gets its sign-in `401`, which still counts as serving. Releases before `0.2.0-rc.2:0` also had a `deepseek-api` check against the key in `store.json`. It went with the action, because the package no longer holds any model key to probe.
 
